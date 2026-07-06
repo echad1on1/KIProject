@@ -1,0 +1,16 @@
+# Verhindert, dass Git zwischen deinem Mac und den Windows-Rechnern der anderen
+# ständig Zeilenumbrüche (LF vs CRLF) als "Änderung" anzeigt.
+* text=auto eol=lf
+
+*.py text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.js  text eol=lf
+*.jsx text eol=lf
+*.ts  text eol=lf
+*.tsx text eol=lf
+
+# Binärdateien nie als Text behandeln
+*.png binary
+*.jpg binary
+*.ico binary

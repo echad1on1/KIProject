@@ -1,0 +1,33 @@
+# --- Python ---
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+.mypy_cache/
+
+# --- Secrets ---
+.env
+.env.local
+
+# --- Node / Frontend ---
+node_modules/
+dist/
+build/
+.vite/
+
+# --- OS-spezifisch (wichtig: Mac + Windows gemischt im Team) ---
+.DS_Store          # macOS
+Thumbs.db          # Windows
+desktop.ini        # Windows
+
+# --- Editor ---
+.vscode/
+.idea/
+*.swp
+
+# --- temporäre Testläufe (P2 generiert hier Code zur Laufzeit) ---
+backend/testrunner/tmp/

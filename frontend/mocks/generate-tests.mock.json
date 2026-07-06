@@ -1,0 +1,22 @@
+{
+  "status": "success",
+  "final_test_code": "import pytest\nfrom example import add\n\ndef test_add():\n    assert add(2, 3) == 5\n",
+  "coverage_percent": 87.5,
+  "iterations": [
+    {
+      "iteration": 1,
+      "test_code": "def test_add():\n    assert add(2, 3) == 5",
+      "coverage_percent": 60.0,
+      "failed_tests": [],
+      "uncovered_lines": [12, 15]
+    },
+    {
+      "iteration": 2,
+      "test_code": "def test_add():\n    assert add(2, 3) == 5",
+      "coverage_percent": 87.5,
+      "failed_tests": [],
+      "uncovered_lines": [15]
+    }
+  ],
+  "total_iterations": 2
+}
