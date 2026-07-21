@@ -15,7 +15,7 @@ Swagger-UI (zum Testen ohne Frontend) unter http://localhost:8000/docs
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-
+from backend.testrunner.runner import run_tests
 app = FastAPI(title="Unit-Test-Generator API")
 
 # CORS: erlaubt dem Frontend (P3, läuft meist auf localhost:5173 bei Vite
@@ -38,6 +38,9 @@ class GenerateTestsRequest(BaseModel):
     code: str
     filename: str = "example.py"
     language: str = "python"
+class RunTestsRequest(BaseModel):
+    code: str
+    test_code: str
 
 
 @app.get("/")
@@ -46,40 +49,57 @@ def health_check():
     return {"status": "ok", "message": "Backend läuft."}
 
 
+@app.post("/run-tests")
+def run_custom_tests(request: RunTestsRequest):
+
+    test_results = run_tests(request.code, request.test_code)
+
+    return test_results
+
+
 @app.post("/generate-tests")
 def generate_tests(request: GenerateTestsRequest):
     """
     TODO(P1): hier den echten LLM-Call + Feedback-Loop einbauen
     (siehe backend/llm/).
-    TODO(P2): run_tests() aus backend/testrunner/ hier einhängen.
 
     Gibt aktuell nur Mock-Daten zurück, damit P3 schon gegen einen
     laufenden Endpoint entwickeln kann. Format siehe docs/API_CONTRACT.md.
     """
+    mock_llm_generated_test = """
+    import source_code
+
+    def test_example_success()
+        assert True
+    """
+
+    test_results = run_tests(request.code, mock_llm_generated_test)
+
+    if test_results["syntax_errors"]:
+        return {
+            "status": "syntax_error",
+            "error_details": test_results["syntax_errors"],
+            "message": "Der generierte Code enthält Syntaxfehler."
+        }
+
+    if test_results["timeout_expired"]:
+        return {
+            "status": "timeout",
+            "message": "Die Testausführung ist in ein Timeout gelaufen."
+        }
+
     return {
         "status": "success",
-        "final_test_code": (
-            "import pytest\n"
-            "from example import add\n\n"
-            "def test_add():\n"
-            "    assert add(2, 3) == 5\n"
-        ),
-        "coverage_percent": 87.5,
+        "final_test_code": mock_llm_generated_test,
+        "coverage_percent": test_results["coverage_percent"],
         "iterations": [
             {
                 "iteration": 1,
-                "test_code": "def test_add():\n    assert add(2, 3) == 5",
-                "coverage_percent": 60.0,
-                "failed_tests": [],
-                "uncovered_lines": [12, 15],
-            },
-            {
-                "iteration": 2,
-                "test_code": "def test_add():\n    assert add(2, 3) == 5",
-                "coverage_percent": 87.5,
-                "failed_tests": [],
-                "uncovered_lines": [15],
-            },
+                "test_code": mock_llm_generated_test,
+                "coverage_percent": test_results["coverage_percent"],
+                "failed_tests": test_results["failed_tests"],
+                "uncovered_lines": test_results["uncovered_lines"],
+            }
         ],
-        "total_iterations": 2,
+        "total_iterations": 1,
     }
