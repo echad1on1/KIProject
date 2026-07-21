@@ -16,6 +16,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from backend.llm.feedback_loop import generate_tests_with_feedback
+
 app = FastAPI(title="Unit-Test-Generator API")
 
 # CORS: erlaubt dem Frontend (P3, läuft meist auf localhost:5173 bei Vite
@@ -49,37 +51,9 @@ def health_check():
 @app.post("/generate-tests")
 def generate_tests(request: GenerateTestsRequest):
     """
-    TODO(P1): hier den echten LLM-Call + Feedback-Loop einbauen
-    (siehe backend/llm/).
-    TODO(P2): run_tests() aus backend/testrunner/ hier einhängen.
-
-    Gibt aktuell nur Mock-Daten zurück, damit P3 schon gegen einen
-    laufenden Endpoint entwickeln kann. Format siehe docs/API_CONTRACT.md.
+    Generates unit tests using the LLM feedback loop.
+    P2: Test execution and coverage measurement will be added later.
     """
-    return {
-        "status": "success",
-        "final_test_code": (
-            "import pytest\n"
-            "from example import add\n\n"
-            "def test_add():\n"
-            "    assert add(2, 3) == 5\n"
-        ),
-        "coverage_percent": 87.5,
-        "iterations": [
-            {
-                "iteration": 1,
-                "test_code": "def test_add():\n    assert add(2, 3) == 5",
-                "coverage_percent": 60.0,
-                "failed_tests": [],
-                "uncovered_lines": [12, 15],
-            },
-            {
-                "iteration": 2,
-                "test_code": "def test_add():\n    assert add(2, 3) == 5",
-                "coverage_percent": 87.5,
-                "failed_tests": [],
-                "uncovered_lines": [15],
-            },
-        ],
-        "total_iterations": 2,
-    }
+    result = generate_tests_with_feedback(request.code)
+
+    return result
