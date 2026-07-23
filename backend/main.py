@@ -1,39 +1,33 @@
 """
-Einstiegspunkt des Backends.
+Einstiegspunkt des Backends - P4 (Integration, Setup & Erweiterung)
 
-P1 arbeitet in backend/llm/          -> Prompting, LLM-Calls, Feedback-Loop
-P2 arbeitet in backend/testrunner/   -> Testausführung, Coverage-Messung
-P4 (hier) stellt das Grundgerüst, verbindet später beide Module.
+Stellt FastAPI-Endpoints für:
+1. /generate-tests -> Generiert pytest Unit-Tests mit LLM Feedback-Loop (P1 + P2)
+2. /run-tests      -> Führt Tests aus und liefert Coverage & Ausführungsergebnisse (P2)
+3. /repair-code    -> Impressive Feature: Agentische KI-Quellcode-Reparatur bei fehlgeschlagenen Tests (P4)
 
 Start lokal:
     uvicorn backend.main:app --reload --port 8000
-
-Danach erreichbar unter http://localhost:8000
-Swagger-UI (zum Testen ohne Frontend) unter http://localhost:8000/docs
 """
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-<<<<<<< HEAD
+from pydantic import BaseModel, Field
+
 from backend.testrunner.runner import run_tests
-=======
-
 from backend.llm.feedback_loop import generate_tests_with_feedback
+from backend.llm.code_repair import repair_source_code
 
->>>>>>> 01b67ac3e8307197b16dbe18871075cef5a2d0f0
-app = FastAPI(title="Unit-Test-Generator API")
+app = FastAPI(
+    title="Unit-Test-Generator & Agentic Repair API",
+    description="Backend API für automatische Unit-Test-Generierung, Coverage-Messung und KI-Code-Reparatur",
+    version="1.0.0"
+)
 
-# CORS: erlaubt dem Frontend (P3, läuft meist auf localhost:5173 bei Vite
-# oder localhost:3000 bei React) Anfragen an dieses Backend zu stellen.
+# CORS: erlaubt dem Frontend (Streamlit / Vite / React) Anfragen an dieses Backend zu stellen.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://localhost:5173",
-        "http://127.0.0.1:3000",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -41,80 +35,92 @@ app.add_middleware(
 
 
 class GenerateTestsRequest(BaseModel):
-    code: str
-    filename: str = "example.py"
-    language: str = "python"
+    code: str = Field(..., description="Python source code to generate unit tests for")
+    filename: str = Field("example.py", description="Name of the source code file")
+    language: str = Field("python", description="Programming language (default: python)")
+
+
 class RunTestsRequest(BaseModel):
-    code: str
-    test_code: str
+    code: str = Field(..., description="Python source code")
+    test_code: str = Field(..., description="pytest unit tests code to execute")
+    filename: str = Field("example.py", description="Name of the source code file")
+
+
+class RepairCodeRequest(BaseModel):
+    code: str = Field(..., description="Buggy Python source code")
+    test_code: str = Field(..., description="pytest unit test code")
+    filename: str = Field("example.py", description="Name of the source code file")
 
 
 @app.get("/")
 def health_check():
     """Einfacher Health-Check, um zu prüfen ob das Backend läuft."""
-    return {"status": "ok", "message": "Backend läuft."}
+    return {"status": "ok", "message": "Backend läuft einwandfrei."}
 
 
 @app.post("/run-tests")
 def run_custom_tests(request: RunTestsRequest):
+    """
+    Führt vorgegebene oder generierte Unit-Tests gegen den Quellcode aus
+    und gibt Testergebnisse sowie Abdeckung (Coverage) zurück.
+    """
+    test_results = run_tests(request.code, request.test_code, request.filename)
 
-    test_results = run_tests(request.code, request.test_code)
+    if test_results.get("syntax_errors"):
+        return {
+            "status": "error",
+            "error_type": "syntax_error",
+            "message": test_results["error"],
+            "syntax_errors": test_results["syntax_errors"],
+            "passed": False,
+            "coverage_percent": 0.0,
+            "failed_tests": [],
+            "uncovered_lines": []
+        }
 
-    return test_results
+    if test_results.get("timeout_expired"):
+        return {
+            "status": "error",
+            "error_type": "timeout",
+            "message": "Testausführung in Timeout gelaufen.",
+            "passed": False,
+            "coverage_percent": 0.0,
+            "failed_tests": [],
+            "uncovered_lines": []
+        }
+
+    return {
+        "status": "success",
+        "passed": test_results.get("success", False),
+        "coverage_percent": test_results.get("coverage_percent", 0.0),
+        "uncovered_lines": test_results.get("uncovered_lines", []),
+        "failed_tests": test_results.get("failed_tests", []),
+        "passed_tests": test_results.get("passed_tests", []),
+        "raw_output": test_results.get("raw_output", "")
+    }
 
 
 @app.post("/generate-tests")
 def generate_tests(request: GenerateTestsRequest):
     """
-<<<<<<< HEAD
-    TODO(P1): hier den echten LLM-Call + Feedback-Loop einbauen
-    (siehe backend/llm/).
-
-    Gibt aktuell nur Mock-Daten zurück, damit P3 schon gegen einen
-    laufenden Endpoint entwickeln kann. Format siehe docs/API_CONTRACT.md.
+    Generiert pytest Unit-Tests unter Verwendung des agentischen Feedback-Loops (P1 + P2).
+    Iteriert bis Coverage-Ziel erreicht oder max. Iterationen erreicht sind.
     """
-    mock_llm_generated_test = """
-    import source_code
+    try:
+        result = generate_tests_with_feedback(request.code, request.filename)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
-    def test_example_success()
-        assert True
+
+@app.post("/repair-code")
+def repair_code(request: RepairCodeRequest):
     """
-
-    test_results = run_tests(request.code, mock_llm_generated_test)
-
-    if test_results["syntax_errors"]:
-        return {
-            "status": "syntax_error",
-            "error_details": test_results["syntax_errors"],
-            "message": "Der generierte Code enthält Syntaxfehler."
-        }
-
-    if test_results["timeout_expired"]:
-        return {
-            "status": "timeout",
-            "message": "Die Testausführung ist in ein Timeout gelaufen."
-        }
-
-    return {
-        "status": "success",
-        "final_test_code": mock_llm_generated_test,
-        "coverage_percent": test_results["coverage_percent"],
-        "iterations": [
-            {
-                "iteration": 1,
-                "test_code": mock_llm_generated_test,
-                "coverage_percent": test_results["coverage_percent"],
-                "failed_tests": test_results["failed_tests"],
-                "uncovered_lines": test_results["uncovered_lines"],
-            }
-        ],
-        "total_iterations": 1,
-    }
-=======
-    Generates unit tests using the LLM feedback loop.
-    P2: Test execution and coverage measurement will be added later.
+    Erweitertes Feature (P4): Analysiert fehlgeschlagene Tests und repariert automatisch
+    den fehlerhaften Quellcode, sodass alle Tests bestehen.
     """
-    result = generate_tests_with_feedback(request.code)
-
-    return result
->>>>>>> 01b67ac3e8307197b16dbe18871075cef5a2d0f0
+    try:
+        result = repair_source_code(request.code, request.test_code, request.filename)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
