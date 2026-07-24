@@ -1,6 +1,9 @@
 import os
 import re
+from dotenv import load_dotenv
 from openai import OpenAI
+
+load_dotenv()
 
 
 def clean_llm_output(text: str) -> str:

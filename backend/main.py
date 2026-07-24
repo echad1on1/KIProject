@@ -15,13 +15,10 @@ Swagger-UI (zum Testen ohne Frontend) unter http://localhost:8000/docs
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-<<<<<<< HEAD
-from backend.testrunner.runner import run_tests
-=======
 
+from backend.testrunner.runner import run_tests
 from backend.llm.feedback_loop import generate_tests_with_feedback
 
->>>>>>> 01b67ac3e8307197b16dbe18871075cef5a2d0f0
 app = FastAPI(title="Unit-Test-Generator API")
 
 # CORS: erlaubt dem Frontend (P3, läuft meist auf localhost:5173 bei Vite
@@ -66,55 +63,11 @@ def run_custom_tests(request: RunTestsRequest):
 @app.post("/generate-tests")
 def generate_tests(request: GenerateTestsRequest):
     """
-<<<<<<< HEAD
-    TODO(P1): hier den echten LLM-Call + Feedback-Loop einbauen
-    (siehe backend/llm/).
+    Startet den vollständigen agentischen Feedback-Loop:
+    P1s LLM generiert Tests, P2s Runner führt sie aus und misst Coverage,
+    das Ergebnis geht zurück an P1 für die nächste Iteration - bis das
+    Coverage-Ziel oder die maximale Anzahl an Durchläufen erreicht ist.
 
-    Gibt aktuell nur Mock-Daten zurück, damit P3 schon gegen einen
-    laufenden Endpoint entwickeln kann. Format siehe docs/API_CONTRACT.md.
+    Format der Response: siehe docs/API_CONTRACT.md.
     """
-    mock_llm_generated_test = """
-    import source_code
-
-    def test_example_success()
-        assert True
-    """
-
-    test_results = run_tests(request.code, mock_llm_generated_test)
-
-    if test_results["syntax_errors"]:
-        return {
-            "status": "syntax_error",
-            "error_details": test_results["syntax_errors"],
-            "message": "Der generierte Code enthält Syntaxfehler."
-        }
-
-    if test_results["timeout_expired"]:
-        return {
-            "status": "timeout",
-            "message": "Die Testausführung ist in ein Timeout gelaufen."
-        }
-
-    return {
-        "status": "success",
-        "final_test_code": mock_llm_generated_test,
-        "coverage_percent": test_results["coverage_percent"],
-        "iterations": [
-            {
-                "iteration": 1,
-                "test_code": mock_llm_generated_test,
-                "coverage_percent": test_results["coverage_percent"],
-                "failed_tests": test_results["failed_tests"],
-                "uncovered_lines": test_results["uncovered_lines"],
-            }
-        ],
-        "total_iterations": 1,
-    }
-=======
-    Generates unit tests using the LLM feedback loop.
-    P2: Test execution and coverage measurement will be added later.
-    """
-    result = generate_tests_with_feedback(request.code)
-
-    return result
->>>>>>> 01b67ac3e8307197b16dbe18871075cef5a2d0f0
+    return generate_tests_with_feedback(request.code)
