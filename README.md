@@ -1,119 +1,134 @@
-# Tool-Projekt: Automatische Unit-Test-Generierung & Agentic AI Code Repair
+# Tool-Projekt: Automatische Unit-Test-Generierung mit Agentic AI
 
-Zero-Shot Start → iterative Verbesserung → Web-Oberfläche → Agentische KI-Quellcode-Reparatur
+Zero-Shot Start → iterative Verbesserung → Web-Oberfläche
 
----
+## Team
 
-## 👥 Team & Aufgabenverteilung
+| Person | Bereich |
+|--------|---------|
+| P1 | Backend / Core (LLM-Integration & Prompting) |
+| P2 | Backend / Testing (Test-Ausführung & Coverage) |
+| P3 | Frontend (Web-Oberfläche) |
+| P4 | Integration, Setup & Erweiterung |
 
-| Person | Bereich | Status & Aufgaben |
-|--------|---------|-------------------|
-| **P1** | Backend / Core | LLM-Integration, Prompting & Feedback-Loop (`backend/llm/`) |
-| **P2** | Backend / Testing | Test-Ausführung & Coverage-Messung (`backend/testrunner/`) |
-| **P3** | Frontend | Web-Oberfläche mit Streamlit (`frontend/`) |
-| **P4** | Integration, Setup & Erweiterung | Integration aller Module (Backend ↔ Frontend), merge conflicts gelöst, E2E-Tests & **Agentic AI Self-Healing Code Repair** |
-
----
-
-## 📁 Projektstruktur
+## Projektstruktur
 
 ```
 tool-projekt/
 ├── backend/
-│   ├── main.py              # FastAPI Einstiegspunkt (/generate-tests, /run-tests, /repair-code)
-│   ├── verify_all.py        # E2E-Automatisierter Test- & Verifizierungs-Suite
-│   ├── llm/                 # P1: Prompting, LLM-Calls, Feedback-Loop & Code Repair
-│   │   ├── config.py        # Coverage-Ziele & Iterations-Limits
-│   │   ├── llm_client.py    # OpenAI/SAIA Client & Markdown-Stripper
-│   │   ├── prompt_builder.py# Prompts für Testgenerierung & Verbesserungen
-│   │   ├── feedback_loop.py # Agentischer Iterationsloop (Generieren ↔ Testen)
-│   │   └── code_repair.py   # P4 Feature: Agentische KI-Quellcode-Reparatur
-│   └── testrunner/          # P2: Pytest-Ausführung & Coverage-Messung
-│       └── runner.py        # Führt Tests isoliert aus, misst Abdeckung via pytest-cov
-├── frontend/                # P3: Web-Oberfläche (Streamlit)
-│   ├── app.py               # Hauptanwendung (Tabs: Upload, Testgenerierung, Ausführung & AI-Fix)
-│   ├── agent.py             # Frontend-Anbindung an FastAPI Backend / LLM
-│   ├── runner.py            # Frontend-Anbindung an Testrunner & Reparatur-Endpoint
-│   └── examples/            # Beispiel-Dateien (calculator.py, order_service_buggy.py)
+│   ├── main.py          # Einstiegspunkt, FastAPI-App (P4 hat Grundgerüst gebaut)
+│   ├── llm/              # P1: Prompting, LLM-Calls, Feedback-Loop
+│   └── testrunner/       # P2: Testausführung, Coverage-Messung
+├── frontend/              # P3: Web-Oberfläche
+│   └── mocks/             # Mock-Daten zum unabhängigen Entwickeln
 ├── docs/
-│   ├── API_CONTRACT.md      # Verbindlicher API-Vertrag für alle Endpoints
-│   └── TEAM_BEITRAEGE.md    # Dokumentation der Team-Beiträge
-├── requirements.txt         # Projekt-Abhängigkeiten
-├── .env.example             # Konfigurationsvorlage
-└── README.md
+│   └── API_CONTRACT.md   # Verbindliches Format für alle Endpoints
+├── requirements.txt
+├── .env.example
+├── .gitignore
+└── .gitattributes
 ```
 
----
+## Setup
 
-## 🚀 Setup & Ausführung
+Wichtig: Team ist gemischt (Mac + Windows) – die Befehle unterscheiden sich
+an genau zwei Stellen (venv aktivieren, `python` vs. `python3`). Alles
+andere ist identisch.
 
-### 1. Virtuelle Umgebung anlegen & Abhängigkeiten installieren
+### 1. Repo klonen
+
+```bash
+git clone <REPO-URL>
+cd tool-projekt
+```
+
+### 2. Virtuelle Umgebung anlegen
 
 **macOS / Linux:**
 ```bash
 python3 -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
 ```
 
 **Windows (PowerShell):**
 ```powershell
 python -m venv venv
 venv\Scripts\Activate.ps1
+```
+> Falls PowerShell die Ausführung blockiert: einmalig
+> `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` ausführen.
+
+**Windows (cmd.exe):**
+```cmd
+python -m venv venv
+venv\Scripts\activate.bat
+```
+
+Du erkennst eine aktive venv am `(venv)` vor dem Prompt.
+
+### 3. Abhängigkeiten installieren
+
+```bash
 pip install -r requirements.txt
 ```
 
-### 2. Environment Variables (.env)
+### 4. `.env` anlegen
 
-Kopiere `.env.example` zu `.env`:
 ```bash
-cp .env.example .env
+cp .env.example .env      # macOS/Linux
+copy .env.example .env    # Windows
 ```
-Standardmäßig verbindet sich die App mit der SAIA / OpenAI API. Falls kein Key gesetzt ist, schaltet das System automatisch in einen sicheren Offline-Mock-Modus.
+Dann echten `ANTHROPIC_API_KEY` in `.env` eintragen. Diese Datei wird
+**nie** committet (siehe `.gitignore`).
 
----
-
-## 🏃‍♂️ Anwendungen starten
-
-### Backend starten (FastAPI)
+### 5. Backend starten
 
 ```bash
-# Aus dem Hauptverzeichnis:
 uvicorn backend.main:app --reload --port 8000
 ```
-- API-Dokumentation (Swagger UI): [http://localhost:8000/docs](http://localhost:8000/docs)
-- Health Check: [http://localhost:8000/](http://localhost:8000/)
 
-### Frontend starten (Streamlit Web-UI)
+Prüfen: [http://localhost:8000](http://localhost:8000) sollte
+`{"status": "ok", ...}` zurückgeben. Interaktive API-Doku (zum Testen ohne
+Frontend) unter [http://localhost:8000/docs](http://localhost:8000/docs).
 
-In einem neuen Terminal-Fenster:
-```bash
-streamlit run frontend/app.py
-```
-Die Benutzeroberfläche öffnet sich unter [http://localhost:8501](http://localhost:8501).
-
----
-
-## 🧪 Verifizierung & Testen (P4 Tasks)
-
-Führe das mitgelieferte automatische E2E-Verifizierungsskript aus:
+### 6. Frontend starten (sobald P3 es initialisiert hat)
 
 ```bash
-python backend/verify_all.py
+cd frontend
+npm install
+npm run dev
 ```
 
-Das Skript prüft automatisch:
-1. Isolierte Testausführung & Coverage-Messung (TestRunner)
-2. Agentischen LLM Feedback-Loop (Generieren → Testen → Anpassen)
-3. FastAPI Endpoints (`GET /`, `POST /run-tests`, `POST /generate-tests`)
-4. ✨ Agentische Quellcode-Reparatur (`POST /repair-code`)
+## Wichtigste Regel für den Start
 
----
+**Bevor jemand Feature-Code schreibt:** alle vier gemeinsam
+`docs/API_CONTRACT.md` durchgehen und die offenen Punkte am Ende der Datei
+klären. Erst danach parallel loslegen – P1 und P2 arbeiten anfangs mit
+Mock-Daten der jeweils anderen Seite, P3 mit `frontend/mocks/`.
 
-## 💡 Funktionsweise der Agentic AI & Impressive Feature
+## Branching (Vorschlag)
 
-1. **Iterative Test-Generierung**: Das System generiert Zero-Shot Unit-Tests mit `pytest`. Danach führt der Backend-Runner die Tests aus. Werden Abdeckungslücken (uncovered lines) oder fehlgeschlagene Tests erkannt, baut das LLM in einer Schleife verbesserte Tests, bis das Coverage-Ziel (z. B. 80%) erreicht ist.
-2. **✨ Agentic AI Self-Healing Code Repair (Erweiterung durch P4)**:
-   - Wenn generierte Tests fehlschlagen, weil der hochgeladene Quellcode logische Fehler enthält (siehe Beispiel `order_service_buggy.py`), analysiert der AI Repair Agent den Pytest-Fehlerprotokoll und die Docstrings.
-   - Der Agent repariert die Fehler im **Quellcode** selbst, während Methodensignaturen und Verträge erhalten bleiben.
-   - Der reparierte Code wird erneut getestet und steht in der UI als `_fixed.py` zum Download bereit!
+- `main` – immer lauffähig
+- `feature/p1-llm`, `feature/p2-testrunner`, `feature/p3-frontend`,
+  `feature/p4-integration` – jeder arbeitet in seinem Branch, Pull Requests
+  gegen `main`, mindestens eine zweite Person schaut kurz drüber.
+
+## Nächste Schritte für P4 (dich)
+
+1. Dieses Grundgerüst in ein neues GitHub-Repo pushen (siehe unten).
+2. Die anderen drei einladen (Collaborators).
+3. Gemeinsamen Call/Meeting machen: API-Contract absegnen.
+4. Danach: warten bis P1/P2 einen ersten funktionierenden Kreislauf haben,
+   dann Backend-Frontend-Verbindung herstellen, End-to-End testen.
+
+### Repo erstellen und pushen
+
+```bash
+cd tool-projekt
+git init
+git add .
+git commit -m "Initial project setup: structure, venv config, API contract draft"
+git branch -M main
+git remote add origin <URL-DES-LEEREN-GITHUB-REPOS>
+git push -u origin main
+```

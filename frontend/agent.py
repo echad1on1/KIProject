@@ -1,20 +1,14 @@
 import os
 import re
-import httpx
 from openai import OpenAI
-
-
-BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
 
 
 def clean_llm_output(text: str) -> str:
     """
     Entfernt Markdown-Codeblöcke wie ```python ... ```, falls das Modell sie zurückgibt.
     """
-    if not text:
-        return ""
     text = text.strip()
-    text = re.sub(r"^```python\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"^```python\s*", "", text)
     text = re.sub(r"^```\s*", "", text)
     text = re.sub(r"\s*```$", "", text)
     return text.strip()
@@ -23,40 +17,18 @@ def clean_llm_output(text: str) -> str:
 def generate_tests(source_code: str, filename: str) -> str:
     """
     Generiert pytest-Unit-Tests für eine hochgeladene Python-Datei.
-    Versucht zuerst die Kommunikation mit dem FastAPI-Backend. Falls unerreichbar,
-    erfolgt ein Fallback auf direkte LLM-Generierung.
     """
-    # 1. Versuche Backend API Call
-    try:
-        response = httpx.post(
-            f"{BACKEND_URL}/generate-tests",
-            json={"code": source_code, "filename": filename, "language": "python"},
-            timeout=30.0
-        )
-        if response.status_code == 200:
-            data = response.json()
-            if "final_test_code" in data:
-                return clean_llm_output(data["final_test_code"])
-    except Exception as api_err:
-        print(f"[Frontend Agent] Backend API fast-path failed ({api_err}), falling back to direct LLM call.")
 
-    # 2. Direct LLM Call Fallback
-    api_key = os.getenv("SAIA_API_KEY") or os.getenv("OPENAI_API_KEY")
-    base_url = os.getenv("SAIA_BASE_URL", "https://chat-ai.academiccloud.de/v1")
-    model = os.getenv("SAIA_MODEL", "devstral-2-123b-instruct-2512")
+    api_key = os.getenv("SAIA_API_KEY")
 
     if not api_key:
-        # Emergency Mock mode if no key available
-        return clean_llm_output(f"""import pytest
-from {filename.replace('.py', '')} import *
-
-def test_example_fallback():
-    assert True
-""")
+        raise RuntimeError(
+            "SAIA_API_KEY fehlt. Bitte API-Key als Environment Variable setzen."
+        )
 
     client = OpenAI(
         api_key=api_key,
-        base_url=base_url
+        base_url="https://chat-ai.academiccloud.de/v1"
     )
 
     prompt = f"""
@@ -69,6 +41,7 @@ Rules:
 - Do NOT use markdown.
 - Do NOT explain anything.
 - Use pytest.
+- Keep the tests simple and readable.
 - Cover normal cases and edge cases.
 - The uploaded file name is: {filename}
 
@@ -77,7 +50,7 @@ Python source code:
 """
 
     response = client.chat.completions.create(
-        model=model,
+        model="devstral-2-123b-instruct-2512",
         messages=[
             {
                 "role": "system",
