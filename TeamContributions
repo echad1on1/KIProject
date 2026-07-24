@@ -1,0 +1,45 @@
+Team Contributions
+Developer 1: LLM Integration & Prompting (Backend)
+
+    Implemented call_llm() for API communication
+
+    Created zero-shot prompt templates
+
+    Built improvement prompts with coverage feedback
+
+    Implemented iteration control logic
+
+Files: backend/llm/llm_client.py, backend/llm/prompt_builder.py, backend/llm/config.py
+Developer 2: Test Execution & Coverage (Backend)
+
+    Implemented run_tests() with temporary directories
+
+    Integrated pytest with coverage measurement
+
+    Added timeout handling for hanging tests
+
+    Parsed coverage reports to structured format
+
+Files: backend/testrunner/runner.py, backend/testrunner/__init__.py
+Developer 3: Feedback Loop & API (Backend)
+
+    Built the iterative feedback loop
+
+    Created FastAPI endpoints (/generate-tests, /run-tests)
+
+    Implemented CORS and error handling
+
+    Integrated all backend components
+
+Files: backend/main.py, backend/llm/feedback_loop.py, backend/config.py
+Developer 4: User Interface & Integration (Frontend)
+
+    Developed Streamlit UI with 3 phases
+
+    Connected frontend to backend API
+
+    Implemented results visualization (metrics, charts, bug analysis)
+
+    Added saved results feature with load/delete
+
+Files: frontend/app.py, frontend/backend_client.py

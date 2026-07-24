@@ -1,17 +1,52 @@
-import os
-from dotenv import load_dotenv
+"""LLM configuration."""
 
-load_dotenv()
+from backend.config import config
 
+LLM_MODEL = "devstral-2-123b-instruct-2512"
+LLM_BASE_URL = "https://chat-ai.academiccloud.de/v1"
+API_KEY = config.SAIA_API_KEY
 
-def get_coverage_target():
-    return int(os.getenv("COVERAGE_TARGET_PERCENT", 80))
+SYSTEM_PROMPT = """You are an expert Python testing assistant. Generate clean, executable pytest unit tests.
 
+Rules:
+- Return ONLY valid Python code
+- Do NOT use markdown code blocks
+- Do NOT explain anything
+- Use pytest framework
+- Cover normal cases, edge cases, and error cases
+- Import the source module correctly"""
 
-def get_max_iterations():
-    return int(os.getenv("MAX_ITERATIONS", 5))
+GENERATION_TEMPLATE = """Generate pytest unit tests for the following Python code.
 
-if __name__ == "__main__":
+Filename: {filename}
 
-    print(get_coverage_target())
-    print(get_max_iterations())
+Source code:
+{source_code}
+
+Requirements:
+- Test all functions thoroughly
+- Include edge cases and error cases
+- Use pytest fixtures if needed
+- Return only the test code"""
+
+IMPROVEMENT_TEMPLATE = """Improve the following pytest tests to achieve better coverage.
+
+Source code:
+{source_code}
+
+Current tests:
+{test_code}
+
+Coverage report:
+{coverage_report}
+
+Failed tests: {failed_tests}
+
+Requirements:
+- Fix any failing tests
+- Add missing test cases to improve coverage
+- Keep the code clean and maintainable
+- Return only the improved test code"""
+
+GENERATION_TEMPERATURE = 0.3
+IMPROVEMENT_TEMPERATURE = 0.2

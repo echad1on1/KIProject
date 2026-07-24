@@ -1,73 +1,91 @@
-"""
-Einstiegspunkt des Backends.
-
-P1 arbeitet in backend/llm/          -> Prompting, LLM-Calls, Feedback-Loop
-P2 arbeitet in backend/testrunner/   -> Testausführung, Coverage-Messung
-P4 (hier) stellt das Grundgerüst, verbindet später beide Module.
-
-Start lokal:
-    uvicorn backend.main:app --reload --port 8000
-
-Danach erreichbar unter http://localhost:8000
-Swagger-UI (zum Testen ohne Frontend) unter http://localhost:8000/docs
-"""
+"""FastAPI backend for AI Test Generator."""
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from typing import Optional, List, Dict, Any
+import uvicorn
 
+from backend.llm.feedback_loop import run_feedback_loop
 from backend.testrunner.runner import run_tests
-from backend.llm.feedback_loop import generate_tests_with_feedback
+from backend.config import config
 
-app = FastAPI(title="Unit-Test-Generator API")
 
-# CORS: erlaubt dem Frontend (P3, läuft meist auf localhost:5173 bei Vite
-# oder localhost:3000 bei React) Anfragen an dieses Backend zu stellen.
+class GenerateRequest(BaseModel):
+    source_code: str
+    file_path: Optional[str] = ""
+
+
+class RunRequest(BaseModel):
+    source_code: str
+    test_code: str
+
+
+app = FastAPI(title="AI Test Generator")
+
+# CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://localhost:5173",
-        "http://127.0.0.1:3000",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
-class GenerateTestsRequest(BaseModel):
-    code: str
-    filename: str = "example.py"
-    language: str = "python"
-class RunTestsRequest(BaseModel):
-    code: str
-    test_code: str
-
-
-@app.get("/")
-def health_check():
-    """Einfacher Health-Check, um zu prüfen ob das Backend läuft."""
-    return {"status": "ok", "message": "Backend läuft."}
-
-
-@app.post("/run-tests")
-def run_custom_tests(request: RunTestsRequest):
-
-    test_results = run_tests(request.code, request.test_code)
-
-    return test_results
+@app.get("/health")
+async def health_check():
+    return {"status": "ok", "message": "Backend is running"}
 
 
 @app.post("/generate-tests")
-def generate_tests(request: GenerateTestsRequest):
-    """
-    Startet den vollständigen agentischen Feedback-Loop:
-    P1s LLM generiert Tests, P2s Runner führt sie aus und misst Coverage,
-    das Ergebnis geht zurück an P1 für die nächste Iteration - bis das
-    Coverage-Ziel oder die maximale Anzahl an Durchläufen erreicht ist.
+async def generate_tests_endpoint(request: GenerateRequest):
+    """Generate tests using the AI feedback loop."""
+    print(f"Generate tests request for: {request.file_path}")
+    
+    try:
+        result = run_feedback_loop(
+            source_code=request.source_code,
+            filename=request.file_path or "unknown.py"
+        )
+        return result
+    except Exception as e:
+        print(f"Error: {str(e)}")
+        return {
+            "status": "error",
+            "message": "Test generation failed",
+            "error": str(e)
+        }
 
-    Format der Response: siehe docs/API_CONTRACT.md.
-    """
-    return generate_tests_with_feedback(request.code)
+
+@app.post("/run-tests")
+async def run_tests_endpoint(request: RunRequest):
+    """Run tests on the provided source code."""
+    print("Run tests request")
+    
+    try:
+        result = run_tests(
+            source_code=request.source_code,
+            test_code=request.test_code,
+            filename="source.py"
+        )
+        return result
+    except Exception as e:
+        print(f"Error: {str(e)}")
+        return {
+            "status": "failed",
+            "coverage_percent": 0,
+            "passed_tests": [],
+            "failed_tests": [],
+            "full_output": str(e),
+            "error": str(e)
+        }
+
+
+if __name__ == "__main__":
+    uvicorn.run(
+        "backend.main:app",
+        host="0.0.0.0",
+        port=config.BACKEND_PORT,
+        reload=True
+    )

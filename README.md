@@ -1,134 +1,137 @@
-# Tool-Projekt: Automatische Unit-Test-Generierung mit Agentic AI
+# AI Test Generator
 
-Zero-Shot Start → iterative Verbesserung → Web-Oberfläche
+An autonomous testing framework that uses AI to generate, execute, and iteratively improve unit tests for Python code.
 
-## Team
+## How It Works
 
-| Person | Bereich |
-|--------|---------|
-| P1 | Backend / Core (LLM-Integration & Prompting) |
-| P2 | Backend / Testing (Test-Ausführung & Coverage) |
-| P3 | Frontend (Web-Oberfläche) |
-| P4 | Integration, Setup & Erweiterung |
+### The Feedback Loop
 
-## Projektstruktur
+1. **Upload**: User uploads a Python file
+2. **Generate**: AI (LLM) generates pytest tests for the code
+3. **Execute**: Tests run with coverage measurement
+4. **Analyze**: Coverage reports identify gaps and bugs
+5. **Iterate**: AI improves tests based on feedback
+6. **Repeat**: Process continues until coverage target is met or max iterations reached
 
-```
-tool-projekt/
-├── backend/
-│   ├── main.py          # Einstiegspunkt, FastAPI-App (P4 hat Grundgerüst gebaut)
-│   ├── llm/              # P1: Prompting, LLM-Calls, Feedback-Loop
-│   └── testrunner/       # P2: Testausführung, Coverage-Messung
-├── frontend/              # P3: Web-Oberfläche
-│   └── mocks/             # Mock-Daten zum unabhängigen Entwickeln
-├── docs/
-│   └── API_CONTRACT.md   # Verbindliches Format für alle Endpoints
-├── requirements.txt
-├── .env.example
-├── .gitignore
-└── .gitattributes
-```
+
+### Components
+
+#### Backend (FastAPI)
+- **LLM Integration**: Calls the AI model to generate/improve tests
+- **Test Runner**: Executes pytest with coverage measurement
+- **Feedback Loop**: Iteratively improves tests based on results
+
+#### Frontend (Streamlit)
+- **Upload**: File selection and code preview
+- **Generate**: Triggers test generation with progress display
+- **Analyze**: Shows results, coverage, and iteration history
 
 ## Setup
 
-Wichtig: Team ist gemischt (Mac + Windows) – die Befehle unterscheiden sich
-an genau zwei Stellen (venv aktivieren, `python` vs. `python3`). Alles
-andere ist identisch.
+### Prerequisites
+- Python 3.9+
+- API key for the LLM service
 
-### 1. Repo klonen
+### Installation
 
+1. Clone the repository
 ```bash
-git clone <REPO-URL>
+git clone <https://github.com/echad1on1/KIProject.git>
 cd tool-projekt
-```
 
-### 2. Virtuelle Umgebung anlegen
+    Create virtual environment
 
-**macOS / Linux:**
-```bash
-python3 -m venv venv
-source venv/bin/activate
-```
+bash
 
-**Windows (PowerShell):**
-```powershell
-python -m venv venv
-venv\Scripts\Activate.ps1
-```
-> Falls PowerShell die Ausführung blockiert: einmalig
-> `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` ausführen.
+python3 -m venv myenv
+source myenv/bin/activate  # On Windows: myenv\Scripts\activate
 
-**Windows (cmd.exe):**
-```cmd
-python -m venv venv
-venv\Scripts\activate.bat
-```
+    Install dependencies
 
-Du erkennst eine aktive venv am `(venv)` vor dem Prompt.
+bash
 
-### 3. Abhängigkeiten installieren
-
-```bash
 pip install -r requirements.txt
-```
 
-### 4. `.env` anlegen
+    Configure environment
 
-```bash
-cp .env.example .env      # macOS/Linux
-copy .env.example .env    # Windows
-```
-Dann echten `ANTHROPIC_API_KEY` in `.env` eintragen. Diese Datei wird
-**nie** committet (siehe `.gitignore`).
+bash
 
-### 5. Backend starten
+cp .env.example .env
+# Edit .env and add your SAIA_API_KEY
 
-```bash
+Running the Application
+
+    Start the backend server
+
+bash
+
+source myenv/bin/activate
 uvicorn backend.main:app --reload --port 8000
-```
 
-Prüfen: [http://localhost:8000](http://localhost:8000) sollte
-`{"status": "ok", ...}` zurückgeben. Interaktive API-Doku (zum Testen ohne
-Frontend) unter [http://localhost:8000/docs](http://localhost:8000/docs).
+    Start the frontend (in a new terminal)
 
-### 6. Frontend starten (sobald P3 es initialisiert hat)
+bash
 
-```bash
 cd frontend
-npm install
-npm run dev
-```
+streamlit run app.py
 
-## Wichtigste Regel für den Start
+    Open browser at http://localhost:8501
 
-**Bevor jemand Feature-Code schreibt:** alle vier gemeinsam
-`docs/API_CONTRACT.md` durchgehen und die offenen Punkte am Ende der Datei
-klären. Erst danach parallel loslegen – P1 und P2 arbeiten anfangs mit
-Mock-Daten der jeweils anderen Seite, P3 mit `frontend/mocks/`.
+Usage
+1. Upload
 
-## Branching (Vorschlag)
+    Click "Choose a Python file" and select a .py file
 
-- `main` – immer lauffähig
-- `feature/p1-llm`, `feature/p2-testrunner`, `feature/p3-frontend`,
-  `feature/p4-integration` – jeder arbeitet in seinem Branch, Pull Requests
-  gegen `main`, mindestens eine zweite Person schaut kurz drüber.
+    The code preview will appear
 
-## Nächste Schritte für P4 (dich)
+2. Generate Tests
 
-1. Dieses Grundgerüst in ein neues GitHub-Repo pushen (siehe unten).
-2. Die anderen drei einladen (Collaborators).
-3. Gemeinsamen Call/Meeting machen: API-Contract absegnen.
-4. Danach: warten bis P1/P2 einen ersten funktionierenden Kreislauf haben,
-   dann Backend-Frontend-Verbindung herstellen, End-to-End testen.
+    Click "Generate Tests"
 
-### Repo erstellen und pushen
+    The AI will create pytest tests
 
-```bash
-cd tool-projekt
-git init
-git add .
-git commit -m "Initial project setup: structure, venv config, API contract draft"
-git branch -M main
-git remote add origin <URL-DES-LEEREN-GITHUB-REPOS>
-git push -u origin main
-```
+    Progress shows coverage and iteration count
+
+3. Analyze Results
+
+    Click "Run Tests" to execute the generated tests
+
+    View:
+
+        Metrics: Coverage, pass/fail counts
+
+        Coverage Progress: Chart showing improvement
+
+        Iteration Analysis: Each iteration's tests
+
+        Quality Gates: Pass/fail criteria
+
+        Bug Analysis: Categorized bugs with suggestions
+
+4. Saved Results
+
+    All test runs are saved automatically
+
+    Click on any saved result to reload and analyze
+
+Configuration
+.env File
+env
+
+SAIA_API_KEY=your-api-key-here
+MAX_ITERATIONS=5
+COVERAGE_TARGET=100
+BACKEND_PORT=8000
+
+Testing Logic
+Iteration Logic
+
+    Initial Generation: LLM creates tests from scratch
+
+    Coverage Check: Run tests with pytest-cov
+
+    Improvement Prompt: LLM sees coverage report and failed tests
+
+    Validation: New tests must improve coverage or be rejected
+
+    Termination: Stop when target reached, plateau detected, or max iterations

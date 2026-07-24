@@ -1,165 +1,163 @@
-import re
+"""Feedback loop for iterative test generation."""
 
-from backend.llm.prompt_builder import (
-    build_prompt,
-    build_improvement_prompt
-)
-
-from backend.llm.config import (
-    get_coverage_target,
-    get_max_iterations
-)
-
-from backend.llm.llm_client import call_llm
+from backend.llm.llm_client import call_llm, clean_llm_output
+from backend.llm.prompt_builder import build_generation_prompt, build_improvement_prompt
 from backend.testrunner.runner import run_tests
+from backend.config import config
 
 
-def _clean_llm_output(text: str) -> str:
-    """
-    Manche Modelle wickeln den Code trotz Anweisung in Markdown-Codeblöcke
-    (```python ... ```). Die entfernen wir, sonst schlägt compile() fehl.
-    """
-    text = text.strip()
-    text = re.sub(r"^```(?:python)?\s*", "", text)
-    text = re.sub(r"\s*```$", "", text)
-    return text.strip()
-
-
-def generate_tests_with_feedback(source_code):
-
-    target_coverage = get_coverage_target()
-    max_iterations = get_max_iterations()
-
-    # Fail fast: wenn der eingereichte Quellcode selbst nicht kompiliert,
-    # macht es keinen Sinn, überhaupt einen LLM-Call zu starten.
+def run_feedback_loop(
+    source_code: str,
+    filename: str = "unknown.py",
+    max_iterations: int = None,
+    coverage_target: float = None
+) -> dict:
+    """Run the iterative feedback loop for test generation."""
+    if max_iterations is None:
+        max_iterations = config.MAX_ITERATIONS
+    
+    if coverage_target is None:
+        coverage_target = config.COVERAGE_TARGET
+    
+    print(f"\n{'='*50}")
+    print(f"FEEDBACK LOOP STARTED")
+    print(f"File: {filename}")
+    print(f"Max iterations: {max_iterations}, Target: {coverage_target}%")
+    print(f"{'='*50}\n")
+    
+    iterations = []
+    current_test_code = None
+    best_coverage = 0
+    best_test_code = None
+    best_iteration = 0
+    
     try:
-        compile(source_code, "source_code.py", "exec")
-    except SyntaxError as e:
-        return {
-            "status": "error",
-            "error_type": "syntax_error",
-            "message": (
-                f"Der eingereichte Code enthält einen Syntaxfehler "
-                f"in Zeile {e.lineno}: {e.msg}"
-            ),
-        }
-
-    iteration = 0
-    current_tests = ""
-    coverage = 0.0
-    uncovered_lines = []
-    failed_tests = []
-    iteration_history = []
-    last_result = None
-
-    while iteration < max_iterations:
-
-        iteration += 1
-
-        print(f"Iteration {iteration}")
-
-        if iteration == 1:
-            prompt = build_prompt(source_code)
-        else:
-            prompt = build_improvement_prompt(
-                source_code,
-                current_tests,
-                coverage,
-                uncovered_lines,
-                failed_tests
-            )
-
-        # Send prompt to LLM
-        try:
-            raw_output = call_llm(prompt)
-        except Exception as e:
-            return {
-                "status": "error",
-                "error_type": "llm_error",
-                "message": f"Fehler beim Aufruf des LLM: {e}",
-                "iterations": iteration_history,
-                "total_iterations": iteration - 1,
-            }
-
-        current_tests = _clean_llm_output(raw_output)
-
-        # Run the generated tests against the real source code (P2's module)
-        # and measure actual coverage instead of faking it.
-        result = run_tests(source_code, current_tests)
-        last_result = result
-
-        if result["syntax_errors"]:
-            # LLM-generated test code didn't compile. Feed the error back
-            # as a "failed test" so the next prompt can fix it.
-            coverage = 0.0
-            uncovered_lines = []
-            failed_tests = [
-                f"SyntaxError in generated tests: "
-                f"{result['syntax_errors']['message']} "
-                f"(line {result['syntax_errors']['line_number']})"
-            ]
-        elif result["timeout_expired"]:
-            coverage = 0.0
-            uncovered_lines = []
-            failed_tests = [
-                "Timeout: Testausführung hat zu lange gedauert "
-                "(Endlosschleife im generierten Test oder Quellcode vermutet)."
-            ]
-        else:
-            coverage = result["coverage_percent"]
-            uncovered_lines = result["uncovered_lines"]
-            failed_tests = result["failed_tests"]
-
-        iteration_history.append(
-            {
+        for iteration in range(1, max_iterations + 1):
+            print(f"\n[{iteration}/{max_iterations}] ", end="")
+            
+            if iteration == 1:
+                print("Generating initial tests...")
+                prompt = build_generation_prompt(source_code, filename)
+                raw_response = call_llm(prompt, temperature=0.3)
+                current_test_code = clean_llm_output(raw_response)
+            else:
+                if iterations and iterations[-1].get("coverage_percent", 0) >= coverage_target:
+                    print(f"Target {coverage_target}% reached!")
+                    break
+                
+                print("Improving tests...")
+                prev = iterations[-1]
+                
+                prompt = build_improvement_prompt(
+                    source_code=source_code,
+                    test_code=current_test_code,
+                    coverage_report=prev.get("coverage_report", ""),
+                    failed_tests=prev.get("failed_tests", []),
+                    passed_tests=prev.get("passed_tests", [])
+                )
+                
+                raw_response = call_llm(prompt, temperature=0.2)
+                new_test_code = clean_llm_output(raw_response)
+                
+                validation_result = run_tests(source_code, new_test_code, filename)
+                new_coverage = validation_result.get("coverage_percent", 0)
+                old_coverage = prev.get("coverage_percent", 0)
+                
+                if validation_result.get("syntax_errors"):
+                    print(f"   ✗ Syntax error - keeping previous")
+                    test_result = run_tests(source_code, current_test_code, filename)
+                elif new_coverage > old_coverage:
+                    print(f"   ✓ Coverage: {old_coverage}% → {new_coverage}%")
+                    current_test_code = new_test_code
+                    test_result = validation_result
+                else:
+                    print(f"   - Coverage unchanged: {old_coverage}%")
+                    test_result = run_tests(source_code, current_test_code, filename)
+            
+            if iteration == 1:
+                test_result = run_tests(source_code, current_test_code, filename)
+            
+            coverage = test_result.get("coverage_percent", 0)
+            passed = test_result.get("passed_tests", [])
+            failed = test_result.get("failed_tests", [])
+            
+            print(f"   Coverage: {coverage}% | Passed: {len(passed)} | Failed: {len(failed)}")
+            
+            iteration_data = {
                 "iteration": iteration,
-                "test_code": current_tests,
+                "test_code": current_test_code,
                 "coverage_percent": coverage,
-                "failed_tests": failed_tests,
-                "uncovered_lines": uncovered_lines
+                "passed_tests": passed,
+                "failed_tests": failed,
+                "coverage_report": test_result.get("full_output", "")
             }
-        )
-
-        if coverage >= target_coverage and not failed_tests:
-            break
-
-    # Persistent timeout even after the LLM had chances to fix it
-    if last_result is not None and last_result["timeout_expired"]:
+            iterations.append(iteration_data)
+            
+            if coverage > best_coverage:
+                best_coverage = coverage
+                best_test_code = current_test_code
+                best_iteration = iteration
+            
+            if coverage >= coverage_target:
+                print(f"\n✓ Target {coverage_target}% reached in {iteration} iterations!")
+                break
+            
+            if iteration >= 2:
+                prev_coverage = iterations[-2].get("coverage_percent", 0)
+                if coverage <= prev_coverage:
+                    print(f"\n- Plateau reached at {coverage}%")
+                    if best_test_code and best_coverage > coverage:
+                        print(f"  Using best version: {best_coverage}% (iteration {best_iteration})")
+                        current_test_code = best_test_code
+                        coverage = best_coverage
+                    break
+        
+        if iterations:
+            final_coverage = iterations[-1].get("coverage_percent", 0)
+            final_test = iterations[-1].get("test_code", current_test_code)
+        else:
+            final_coverage = 0
+            final_test = current_test_code or ""
+        
+        if best_test_code and best_coverage > final_coverage:
+            final_test = best_test_code
+            final_coverage = best_coverage
+        
+        print(f"\n{'='*50}")
+        print(f"FINAL: {final_coverage}% coverage after {len(iterations)} iterations")
+        print(f"{'='*50}\n")
+        
+        if final_coverage >= coverage_target:
+            status = "success"
+            message = f"Target coverage {coverage_target}% achieved"
+        elif final_coverage >= 50:
+            status = "partial"
+            message = f"Reached {final_coverage}% coverage after {len(iterations)} iterations"
+        else:
+            status = "error"
+            message = f"Only {final_coverage}% coverage achieved"
+        
         return {
-            "status": "timeout",
-            "message": (
-                "Die Testausführung ist auch nach mehreren Versuchen "
-                "in ein Timeout gelaufen."
-            ),
-            "iterations": iteration_history,
-            "total_iterations": iteration,
+            "status": status,
+            "final_test_code": final_test or "",
+            "coverage_percent": final_coverage,
+            "total_iterations": len(iterations),
+            "iterations": iterations,
+            "message": message,
+            "error": None if status != "error" else "Coverage too low"
         }
-
-    # LLM never managed to produce syntactically valid test code
-    if last_result is not None and last_result["syntax_errors"]:
+        
+    except Exception as e:
+        print(f"ERROR: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        
         return {
             "status": "error",
-            "error_type": "llm_error",
-            "message": (
-                "Der KI-generierte Testcode enthält auch nach mehreren "
-                "Versuchen noch Syntaxfehler."
-            ),
-            "iterations": iteration_history,
-            "total_iterations": iteration,
+            "final_test_code": best_test_code or current_test_code or "",
+            "coverage_percent": best_coverage,
+            "total_iterations": len(iterations),
+            "iterations": iterations,
+            "message": "Feedback loop failed",
+            "error": str(e)
         }
-
-    return {
-        "status": "success",
-        "final_test_code": current_tests,
-        "coverage_percent": coverage,
-        "iterations": iteration_history,
-        "total_iterations": iteration
-    }
-
-if __name__ == "__main__":
-
-    result = generate_tests_with_feedback(
-        "def add(a,b): return a+b"
-    )
-
-    print(result)

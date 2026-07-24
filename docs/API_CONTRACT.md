@@ -1,117 +1,217 @@
-# API-Contract (Entwurf – bitte mit P1, P2, P3 gemeinsam absegnen)
+# API Contract - AI Test Generator
 
-Dieses Dokument ist die "Wahrheit", an die sich alle halten, damit P1/P2/P3
-parallel mit Mock-Daten arbeiten können, ohne aufeinander zu warten.
+## Base URL
+http://localhost:8000
+
+## Endpoints
+
+### 1. Health Check
+GET /health
+
+Response:
+{
+  "status": "ok",
+  "message": "Backend is running"
+}
 
 ---
 
-## 1. `POST /generate-tests`
+### 2. Generate Tests (with Feedback Loop)
+POST /generate-tests
 
-Nimmt Quellcode entgegen, lässt P1 per LLM Tests generieren, lässt P2 sie
-ausführen, iteriert bis Coverage-Ziel erreicht oder max. Durchläufe erreicht.
-
-### Request (Frontend → Backend, von P3 gebaut)
-
-```json
+Request Body:
 {
-  "code": "def add(a, b):\n    return a + b",
-  "filename": "example.py",
-  "language": "python"
+  "source_code": "def add(a, b): return a + b",
+  "file_path": "calculator.py"
 }
-```
 
-### Response (Backend → Frontend)
-
-```json
+Response (Success):
 {
   "status": "success",
-  "final_test_code": "import pytest\nfrom example import add\n\ndef test_add():\n    assert add(2, 3) == 5",
-  "coverage_percent": 87.5,
+  "final_test_code": "import pytest\nfrom calculator import *\n\ndef test_add():\n    assert add(2, 3) == 5",
+  "coverage_percent": 100.0,
+  "total_iterations": 2,
   "iterations": [
     {
       "iteration": 1,
       "test_code": "...",
-      "coverage_percent": 60.0,
-      "failed_tests": ["test_add_negative"],
-      "uncovered_lines": [12, 15]
+      "coverage_percent": 66.7,
+      "passed_tests": ["test_add"],
+      "failed_tests": ["test_subtract"],
+      "coverage_report": "..."
     },
     {
       "iteration": 2,
       "test_code": "...",
-      "coverage_percent": 87.5,
+      "coverage_percent": 100.0,
+      "passed_tests": ["test_add", "test_subtract"],
       "failed_tests": [],
-      "uncovered_lines": [15]
+      "coverage_report": "..."
     }
   ],
-  "total_iterations": 2
+  "message": "Target coverage 100.0% achieved",
+  "error": null
 }
-```
 
-### Fehlerfall
+Response (Partial):
+{
+  "status": "partial",
+  "final_test_code": "...",
+  "coverage_percent": 75.0,
+  "total_iterations": 3,
+  "iterations": [...],
+  "message": "Reached 75.0% coverage after 3 iterations",
+  "error": null
+}
 
-```json
+Response (Error):
 {
   "status": "error",
-  "error_type": "syntax_error",
-  "message": "Der eingereichte Code enthält einen Syntaxfehler in Zeile 4."
+  "final_test_code": "",
+  "coverage_percent": 0,
+  "total_iterations": 0,
+  "iterations": [],
+  "message": "Test generation failed",
+  "error": "API key missing"
 }
-```
-
-`error_type` mögliche Werte: `"syntax_error"`, `"timeout"`, `"llm_error"`, `"unknown"`.
 
 ---
 
-## 2. `POST /run-tests` (intern, P1 ↔ P2, ggf. auch von außen testbar)
+### 3. Run Tests
+POST /run-tests
 
-Schnittstelle, über die P1s generierter Testcode an P2s Ausführungs-Modul geht.
-
-### Request
-
-```json
+Request Body:
 {
-  "source_code": "def add(a, b):\n    return a + b",
-  "test_code": "import pytest\nfrom example import add\n\ndef test_add():\n    assert add(2, 3) == 5"
+  "source_code": "def add(a, b): return a + b",
+  "test_code": "import pytest\nfrom source import *\n\ndef test_add():\n    assert add(2, 3) == 5"
 }
-```
 
-### Response
-
-```json
+Response (Success):
 {
-  "passed": true,
-  "coverage_percent": 87.5,
-  "uncovered_lines": [15],
+  "status": "passed",
+  "coverage_percent": 100.0,
+  "passed_tests": ["test_add"],
   "failed_tests": [],
-  "errors": []
+  "full_output": "collected 1 item ... PASSED",
+  "error": null
 }
-```
 
-Bei Timeout (hängender Test):
-
-```json
+Response (Tests Failed):
 {
-  "passed": false,
-  "coverage_percent": 0.0,
-  "uncovered_lines": [],
-  "failed_tests": [],
-  "errors": ["TimeoutError: Ausführung nach 10s abgebrochen"]
+  "status": "failed",
+  "coverage_percent": 50.0,
+  "passed_tests": ["test_add"],
+  "failed_tests": ["test_subtract"],
+  "full_output": "... FAILED ...",
+  "error": "Tests failed"
 }
-```
+
+Response (Syntax Error):
+{
+  "status": "failed",
+  "coverage_percent": 0,
+  "passed_tests": [],
+  "failed_tests": [],
+  "full_output": "... SyntaxError ...",
+  "error": "Syntax error in test code"
+}
+
+Response (Timeout):
+{
+  "status": "failed",
+  "coverage_percent": 0,
+  "passed_tests": [],
+  "failed_tests": [],
+  "full_output": "Test execution timed out",
+  "error": "Timeout expired"
+}
 
 ---
 
-## 3. Mock-Daten für P3 (Frontend, solange Backend nicht fertig ist)
+### 4. Root Endpoint
+GET /
 
-P3 kann `frontend/mocks/generate-tests.mock.json` (siehe frontend-Ordner)
-nutzen, um die UI zu bauen, ohne auf P1/P2 zu warten. Struktur ist identisch
-zur echten Response oben.
+Response:
+{
+  "message": "AI Test Generator API",
+  "version": "1.0.0",
+  "endpoints": {
+    "health": "/health",
+    "generate_tests": "/generate-tests",
+    "run_tests": "/run-tests"
+  }
+}
 
 ---
 
-## 4. Offene Punkte (bitte in Kickoff-Meeting klären)
+## Error Handling
 
-- [ ] Timeout-Dauer für Testausführung festlegen (Vorschlag: 10 Sekunden)
-- [ ] Coverage-Ziel bestätigen (Vorschlag: 80 %)
-- [ ] Max. Iterationen bestätigen (Vorschlag: 5)
-- [ ] Unterstützte Sprachen: nur Python, oder auch andere? (Vorschlag: erstmal nur Python)
-- [ ] Wer prüft Syntaxfehler vor dem LLM-Call: Backend (P1) oder schon Frontend (P3)?
+All endpoints may return:
+
+200 - Success (check status field for actual result)
+422 - Validation error (invalid request format)
+500 - Internal server error
+503 - Service unavailable (LLM API down)
+408 - Request timeout
+
+Validation Error Response (422):
+{
+  "detail": [
+    {
+      "type": "missing",
+      "loc": ["body", "source_code"],
+      "msg": "Field required",
+      "input": {}
+    }
+  ]
+}
+
+---
+
+## Example Usage
+
+### Using curl
+
+Health Check:
+curl http://localhost:8000/health
+
+Generate Tests:
+curl -X POST http://localhost:8000/generate-tests \
+  -H "Content-Type: application/json" \
+  -d '{"source_code": "def add(a, b): return a + b", "file_path": "calculator.py"}'
+
+Run Tests:
+curl -X POST http://localhost:8000/run-tests \
+  -H "Content-Type: application/json" \
+  -d '{"source_code": "def add(a, b): return a + b", "test_code": "import pytest\nfrom source import *\n\ndef test_add():\n    assert add(2, 3) == 5"}'
+
+### Using Python
+
+import requests
+
+response = requests.post(
+    "http://localhost:8000/generate-tests",
+    json={
+        "source_code": "def add(a, b): return a + b",
+        "file_path": "calculator.py"
+    }
+)
+print(response.json())
+
+---
+
+## Environment Variables
+
+SAIA_API_KEY - API key for the LLM service (required)
+MAX_ITERATIONS - Maximum feedback loop iterations (default: 5)
+COVERAGE_TARGET - Target coverage percentage (default: 100)
+BACKEND_PORT - Port for the backend server (default: 8000)
+
+---
+
+## Development Notes
+
+1. CORS: The backend allows requests from all origins for development
+2. Timeouts: Test execution: 30 seconds, Test generation: 120 seconds
+3. Temporary Files: Test runs are executed in temporary directories
+4. Logging: The backend logs all requests and errors to the console
