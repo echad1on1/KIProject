@@ -8,6 +8,7 @@ This repository includes:
 
 Summary of improvements performed (refactor & upgrades)
 - Backend endpoints now run blocking operations (LLM calls and pytest runs) in background threads using asyncio.to_thread to avoid blocking the FastAPI event loop.
+- Added a demo mode: an included sample (demo/calculator.py), a deterministic mock LLM (enabled by default via USE_MOCK_LLM=true) and a "Load Demo" button in the frontend — this makes the app usable without an external API key.
 - Requirements updated to use modern, compatible dependency ranges. Added Streamlit and requests to the requirements.
 - Frontend UI styles improved and error handling hardened (keeps previous behavior but cleaned up flows).
 - README rewritten (this file) to be clearer, include run instructions, and list contributors from the project's TeamContributions file.

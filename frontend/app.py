@@ -272,7 +272,24 @@ st.markdown("<hr>", unsafe_allow_html=True)
 # Phase 1: Upload
 st.markdown("<h2>Phase 1: Upload Source File</h2>", unsafe_allow_html=True)
 
-uploaded_file = st.file_uploader("Choose a Python file (.py)", type=["py"])
+uploaded_file = st.file_uploader("Choose a Python file (.py)", type=["py"]) 
+
+# Demo loader: load the included calculator sample
+if st.button("Load Demo (Calculator)"):
+    try:
+        demo_path = os.path.join(os.path.dirname(__file__), "..", "demo", "calculator.py")
+        # normalize path relative to app root
+        demo_path = os.path.normpath(os.path.join(os.getcwd(), "demo", "calculator.py"))
+        with open(demo_path, 'r', encoding='utf-8') as f:
+            code = f.read()
+        st.session_state.uploaded_code = code
+        st.session_state.uploaded_filename = "calculator.py"
+        st.session_state.generated_tests = ""
+        st.session_state.generation_iterations = []
+        st.session_state.test_result = None
+        st.experimental_rerun()
+    except Exception as e:
+        st.markdown(f'<div class="status-text error">Demo load failed: {e}</div>', unsafe_allow_html=True)
 
 if uploaded_file is not None:
     try:
