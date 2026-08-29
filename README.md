@@ -33,7 +33,7 @@ Quickstart (run locally)
 
 ```bash
 git clone https://github.com/echad1on1/KIProject.git
-cd KIProject || cd AITestat || cd <repository-root>
+cd <repository-root>
 ```
 
 2) Create and activate a virtual environment
