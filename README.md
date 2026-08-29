@@ -1,137 +1,123 @@
 # AI Test Generator
 
-An autonomous testing framework that uses AI to generate, execute, and iteratively improve unit tests for Python code.
+An autonomous testing framework that uses AI to generate, execute, and iteratively improve pytest unit tests for Python code.
 
-## How It Works
+This repository includes:
+- A FastAPI backend that orchestrates the LLM-driven test generation and executes pytest in an isolated temporary environment.
+- A Streamlit frontend that provides a lightweight UI to upload Python files, trigger test generation, run tests, and analyze results.
 
-### The Feedback Loop
+Summary of improvements performed (refactor & upgrades)
+- Backend endpoints now run blocking operations (LLM calls and pytest runs) in background threads using asyncio.to_thread to avoid blocking the FastAPI event loop.
+- Requirements updated to use modern, compatible dependency ranges. Added Streamlit and requests to the requirements.
+- Frontend UI styles improved and error handling hardened (keeps previous behavior but cleaned up flows).
+- README rewritten (this file) to be clearer, include run instructions, and list contributors from the project's TeamContributions file.
 
-1. **Upload**: User uploads a Python file
-2. **Generate**: AI (LLM) generates pytest tests for the code
-3. **Execute**: Tests run with coverage measurement
-4. **Analyze**: Coverage reports identify gaps and bugs
-5. **Iterate**: AI improves tests based on feedback
-6. **Repeat**: Process continues until coverage target is met or max iterations reached
+Table of Contents
+- How it works
+- Quickstart (run locally)
+- Configuration
+- What changed in this refactor
+- Contributors
 
+How it works
+1. Upload: upload a Python file (.py) via the frontend.
+2. Generate: the backend calls the configured LLM to generate pytest tests (initial generation).
+3. Execute: the backend runs the generated tests using pytest with coverage measurement in an isolated temporary directory.
+4. Analyze: coverage and test results are parsed and returned to the frontend.
+5. Iterate: when configured, the feedback loop asks the LLM to improve tests based on failing tests and coverage gaps until the coverage target or max iterations is reached.
 
-### Components
+Quickstart (run locally)
 
-#### Backend (FastAPI)
-- **LLM Integration**: Calls the AI model to generate/improve tests
-- **Test Runner**: Executes pytest with coverage measurement
-- **Feedback Loop**: Iteratively improves tests based on results
+1) Clone the repository
 
-#### Frontend (Streamlit)
-- **Upload**: File selection and code preview
-- **Generate**: Triggers test generation with progress display
-- **Analyze**: Shows results, coverage, and iteration history
-
-## Setup
-
-### Prerequisites
-- Python 3.9+
-- API key for the LLM service
-
-### Installation
-
-1. Clone the repository
 ```bash
-git clone <https://github.com/echad1on1/KIProject.git>
-cd tool-projekt
+git clone https://github.com/echad1on1/KIProject.git
+cd KIProject || cd AITestat || cd <repository-root>
+```
 
-    Create virtual environment
+2) Create and activate a virtual environment
 
-bash
+```bash
+python3 -m venv .venv
+source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+```
 
-python3 -m venv myenv
-source myenv/bin/activate  # On Windows: myenv\Scripts\activate
+3) Install dependencies
 
-    Install dependencies
-
-bash
-
+```bash
 pip install -r requirements.txt
+```
 
-    Configure environment
+4) Configure environment
 
-bash
+- Copy the example env file and set your keys:
 
+```bash
 cp .env.example .env
-# Edit .env and add your SAIA_API_KEY
+# Edit .env and set SAIA_API_KEY and other values as needed
+```
 
-Running the Application
+5) Start the backend
 
-    Start the backend server
-
-bash
-
-source myenv/bin/activate
+```bash
 uvicorn backend.main:app --reload --port 8000
+```
 
-    Start the frontend (in a new terminal)
+6) Start the frontend (in a new terminal)
 
-bash
+```bash
+streamlit run frontend/app.py
+```
 
-cd frontend
-streamlit run app.py
-
-    Open browser at http://localhost:8501
-
-Usage
-1. Upload
-
-    Click "Choose a Python file" and select a .py file
-
-    The code preview will appear
-
-2. Generate Tests
-
-    Click "Generate Tests"
-
-    The AI will create pytest tests
-
-    Progress shows coverage and iteration count
-
-3. Analyze Results
-
-    Click "Run Tests" to execute the generated tests
-
-    View:
-
-        Metrics: Coverage, pass/fail counts
-
-        Coverage Progress: Chart showing improvement
-
-        Iteration Analysis: Each iteration's tests
-
-        Quality Gates: Pass/fail criteria
-
-        Bug Analysis: Categorized bugs with suggestions
-
-4. Saved Results
-
-    All test runs are saved automatically
-
-    Click on any saved result to reload and analyze
+7) Open the UI at http://localhost:8501
 
 Configuration
-.env File
-env
+- .env settings (see .env.example):
+  - SAIA_API_KEY: API key for the configured LLM service
+  - MAX_ITERATIONS: maximum number of feedback loop iterations (default: 5)
+  - COVERAGE_TARGET: coverage target percentage (default: 100)
+  - BACKEND_PORT: backend port (default: 8000)
 
-SAIA_API_KEY=your-api-key-here
-MAX_ITERATIONS=5
-COVERAGE_TARGET=100
-BACKEND_PORT=8000
+Testing locally
+- The backend executes pytest inside a temporary directory. Ensure pytest and pytest-cov are installed in the environment used to run the backend (requirements.txt includes them).
 
-Testing Logic
-Iteration Logic
+What changed in this refactor
+- Non-blocking FastAPI endpoints: generate and run endpoints now call blocking work inside asyncio.to_thread so the server can handle concurrent requests without stalling.
+- Dependency upgrades: requirements.txt now specifies modern version ranges and adds missing runtime requirements for the frontend (streamlit, requests).
+- README is updated with clearer run instructions and a contributors section.
 
-    Initial Generation: LLM creates tests from scratch
+Contributors (from TeamContributions)
+- Developer 1 — LLM Integration & Prompting (Backend)
+  - Implemented call_llm() for API communication
+  - Created zero-shot prompt templates
+  - Built improvement prompts with coverage feedback
+  - Implemented iteration control logic
+  - Files: backend/llm/llm_client.py, backend/llm/prompt_builder.py, backend/llm/config.py
 
-    Coverage Check: Run tests with pytest-cov
+- Developer 2 — Test Execution & Coverage (Backend)
+  - Implemented run_tests() with temporary directories
+  - Integrated pytest with coverage measurement
+  - Added timeout handling for hanging tests
+  - Parsed coverage reports to structured format
+  - Files: backend/testrunner/runner.py, backend/testrunner/__init__.py
 
-    Improvement Prompt: LLM sees coverage report and failed tests
+- Developer 3 — Feedback Loop & API (Backend)
+  - Built the iterative feedback loop
+  - Created FastAPI endpoints (/generate-tests, /run-tests)
+  - Implemented CORS and error handling
+  - Integrated all backend components
+  - Files: backend/main.py, backend/llm/feedback_loop.py, backend/config.py
 
-    Validation: New tests must improve coverage or be rejected
+- Developer 4 — User Interface & Integration (Frontend)
+  - Developed Streamlit UI with phased workflow
+  - Connected frontend to backend API
+  - Implemented results visualization (metrics, charts, bug analysis)
+  - Added saved results feature with load/delete
+  - Files: frontend/app.py, frontend/backend_client.py
 
-    Termination: Stop when target reached, plateau detected, or max iterations
+Notes & next steps (recommended)
+- If the LLM provider or API changes, update backend/llm/config.py and backend/llm/llm_client.py accordingly.
+- Run a smoke test: upload a small, well-known Python module (example: a simple calculator) and generate tests to ensure pytest runs succeed.
+- Consider adding automated unit/integration tests for the most important workflows.
+
+If anything here should be changed (for example, prefer exact pinned dependency versions instead of ranges, or want actual contributor names added), reply and the README and requirements can be updated accordingly.

@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
+import asyncio
 import uvicorn
 
 from backend.llm.feedback_loop import run_feedback_loop
@@ -44,9 +45,12 @@ async def generate_tests_endpoint(request: GenerateRequest):
     print(f"Generate tests request for: {request.file_path}")
     
     try:
-        result = run_feedback_loop(
-            source_code=request.source_code,
-            filename=request.file_path or "unknown.py"
+        # run_feedback_loop may perform blocking operations (LLM calls, pytest runs)
+        # so execute it in a thread to avoid blocking the FastAPI event loop.
+        result = await asyncio.to_thread(
+            run_feedback_loop,
+            request.source_code,
+            request.file_path or "unknown.py"
         )
         return result
     except Exception as e:
@@ -64,10 +68,12 @@ async def run_tests_endpoint(request: RunRequest):
     print("Run tests request")
     
     try:
-        result = run_tests(
-            source_code=request.source_code,
-            test_code=request.test_code,
-            filename="source.py"
+        # run_tests runs pytest in a temporary directory and can be blocking.
+        result = await asyncio.to_thread(
+            run_tests,
+            request.source_code,
+            request.test_code,
+            "source.py"
         )
         return result
     except Exception as e:
